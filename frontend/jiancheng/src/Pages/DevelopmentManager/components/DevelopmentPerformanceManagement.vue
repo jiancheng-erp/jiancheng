@@ -139,7 +139,7 @@ export default {
     data() {
         return {
             departmentSelect: '',
-            departmentOptions: ["全部", "开发一部", "开发二部", "开发三部", "开发五部"],
+            departmentOptions: ["全部", "开发一部", "开发二部", "开发三部", "开发五部", "开发六部"],
             designerSearchText: '',
             designerList: [],
             performanceData: [],

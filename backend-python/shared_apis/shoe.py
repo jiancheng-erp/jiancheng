@@ -74,7 +74,7 @@ def get_all_shoes_new():
     #         .outerjoin(Color, ShoeType.color_id == Color.color_id)
     query = db.session.query(Shoe)
     joined_order_shoe = False
-    if user_department in ["开发一部", "开发二部", "开发三部", "开发五部"]:
+    if user_department in ["开发一部", "开发二部", "开发三部", "开发五部", "开发六部"]:
         query = query.filter(Shoe.shoe_department_id == user_department)
 
     if shoe_rid is not None and shoe_rid != "":

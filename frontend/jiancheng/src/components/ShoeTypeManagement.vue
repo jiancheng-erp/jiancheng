@@ -133,6 +133,7 @@
                     <el-option label="开发二部" value="开发二部"></el-option>
                     <el-option label="开发三部" value="开发三部"></el-option>
                     <el-option label="开发五部" value="开发五部"></el-option>
+                    <el-option label="开发六部" value="开发六部"></el-option>
                 </el-select>
             </el-form-item>
             <el-form-item label="选择颜色">
@@ -185,6 +186,7 @@
                     <el-option label="开发二部" value="开发二部"></el-option>
                     <el-option label="开发三部" value="开发三部"></el-option>
                     <el-option label="开发五部" value="开发五部"></el-option>
+                                    <el-option label="开发六部" value="开发六部"></el-option>
                 </el-select>
             </el-form-item>
         </el-form>
