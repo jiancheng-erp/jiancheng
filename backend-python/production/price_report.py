@@ -108,7 +108,32 @@ def store_price_report_detail():
     new_data = data["newData"]
     row_id_arr = []
     new_row_id = 1
+    report = db.session.query(UnitPriceReport).get(report_id)
+    team = report.team if report else None
+    known_procedures = set()
+    if team:
+        known_procedures = {
+            name
+            for (name,) in db.session.query(ProcedureReference.procedure_name).filter(
+                ProcedureReference.team == team
+            )
+        }
     for row in new_data:
+        procedure_name = (row.get("procedure") or "").strip()
+        if team and procedure_name and procedure_name not in known_procedures:
+            # 填报中新出现的工序自动加入工序管理
+            try:
+                current_price = float(row.get("price") or 0)
+            except (TypeError, ValueError):
+                current_price = 0
+            db.session.add(
+                ProcedureReference(
+                    procedure_name=procedure_name,
+                    team=team,
+                    current_price=current_price,
+                )
+            )
+            known_procedures.add(procedure_name)
         obj = {
             "report_id": report_id,
             "row_id": new_row_id,
@@ -139,6 +164,14 @@ def store_price_report_detail():
     return jsonify({"message": "success"})
 
 
+TEAM_SUBMIT_OPERATIONS = {
+    "裁断": [78, 79],
+    "针车预备": [92, 93],
+    "针车": [92, 93],
+    "成型": [112, 113],
+}
+
+
 @price_report_bp.route("/production/submitpricereport", methods=["POST"])
 def submit_price_report():
     data = request.get_json()
@@ -152,13 +185,8 @@ def submit_price_report():
         report.submission_date = format_date(datetime.now())
         report.status = 2
         team = report.team
-    if team == '裁断':
-        operation_arr = [78, 79]
-    elif team == '针车预备' or team == '针车':
-        operation_arr = [92, 93]
-    elif team == '成型':
-        operation_arr = [112, 113]
-    else:
+    operation_arr = TEAM_SUBMIT_OPERATIONS.get(team)
+    if not operation_arr:
         return jsonify({"message": "team not found"}), 400
     try:
         for operation in operation_arr:
@@ -219,10 +247,24 @@ def get_price_report_detail_by_order_shoe_id():
     report = query.first()
     if not report:
         return jsonify({"message": "Report not found"}), 400
+    submission_time = None
+    submit_operations = TEAM_SUBMIT_OPERATIONS.get(report.team)
+    if submit_operations and report.status != 1:
+        last_submit_time = (
+            db.session.query(func.max(Event.handle_time))
+            .filter(
+                Event.event_order_shoe_id == order_shoe_id,
+                Event.operation_id.in_(submit_operations),
+            )
+            .scalar()
+        )
+        if last_submit_time:
+            submission_time = last_submit_time.strftime("%Y-%m-%d %H:%M:%S")
     meta_data = {
         "reportId": report.report_id,
         "statusName": report.status,
         "rejectionReason": report.rejection_reason,
+        "submissionTime": submission_time,
     }
     response = (
         db.session.query(UnitPriceReportDetail)
@@ -408,11 +450,14 @@ def download_production_form():
             "procedure_name": detail.procedure_name,
         }
         res["procedures"].append(obj)
-    template_path = os.path.join("./general_document", "流程卡模板.xlsx")
-    new_file_path = os.path.join("./general_document", "流程卡.xlsx")
     new_name = f"鞋型{res['shoe_rid']}_产量流程卡.xlsx"
-    generate_excel_file(template_path, new_file_path, res)
-    return send_file(new_file_path, as_attachment=True, download_name=new_name)
+    output = generate_excel_file(res)
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name=new_name,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 
 @price_report_bp.route("/production/getexternalprocessingcost", methods=["GET"])
