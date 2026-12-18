@@ -65,6 +65,31 @@ def _is_size_accessory(production_instruction_item, material):
     )
 
 
+def _is_accessory_item(production_instruction_item, material):
+    """辅料(A)或辅料大类材料。"""
+    return material.material_type_id == 3 or (
+        production_instruction_item is not None
+        and production_instruction_item.material_type == "A"
+    )
+
+
+def _is_size_material(production_instruction_item, material):
+    """是否走尺码表分支。
+    大底/中底/楦头按名称判断，但辅料（如“中底布”）名称含关键字也不能当作底材，
+    辅料只由 material_category 决定（_is_size_accessory）；烫底始终按名称判断。
+    """
+    name = material.material_name or ""
+    if "烫底" in name:
+        return True
+    if not _is_accessory_item(production_instruction_item, material) and any(
+        k in name for k in ("大底", "中底", "楦头")
+    ):
+        return True
+    return _is_size_fabric(production_instruction_item, material) or _is_size_accessory(
+        production_instruction_item, material
+    )
+
+
 def _split_size_accessory_by_shoe_color(purchase_order, purchase_order_item, bom_item):
     """分码辅料按鞋型颜色拆分采购码数。
     在同一二次 BOM 下查找该辅料(material/model/spec/color 一致)的所有鞋型颜色 BOM 行，
@@ -1853,13 +1878,7 @@ def submit_purchase_divide_orders():
         # 材料，也能分别生成正确的 Excel，而不会因整单类型而丢失非烫底材料。
         # 面料(S)按 category 决定：category==1 时也走尺码表分支（用客人码）。烫底不变。
         # 辅料(A)按 category 决定：category==1 时与烫底/大底一样走尺码表分支（用大底码）。
-        _mat_name = material.material_name or ""
-        _is_size_material = (
-            any(k in _mat_name for k in ("大底", "中底", "楦头", "烫底"))
-            or _is_size_fabric(production_instruction_item, material)
-            or _is_size_accessory(production_instruction_item, material)
-        )
-        if not _is_size_material:
+        if not _is_size_material(production_instruction_item, material):
             if purchase_order_id not in purchase_divide_order_dict:
                 purchase_divide_order_dict[purchase_order_id] = {
                     "供应商": supplier.supplier_name,
@@ -1986,16 +2005,24 @@ def submit_purchase_divide_orders():
                 )  # 从 batch_info_type 生成客人码
 
             # 3️⃣ 根据 `material_name` 选择合适的尺码来源
-            if "大底" in material.material_name or "烫底" in material.material_name:
+            if "烫底" in material.material_name:
                 size_values = order_size_table.get(
                     "大底", order_size_table["客人码"]
                 )  # 兜底使用 `客人码`
+            elif _is_accessory_item(production_instruction_item, material):
+                size_values = (
+                    order_size_table.get("大底", order_size_table["客人码"])
+                    if _is_size_accessory(production_instruction_item, material)
+                    else order_size_table["客人码"]
+                )
+            elif "大底" in material.material_name:
+                size_values = order_size_table.get(
+                    "大底", order_size_table["客人码"]
+                )
             elif "中底" in material.material_name:
                 size_values = order_size_table.get("中底", order_size_table["客人码"])
             elif "楦头" in material.material_name:
                 size_values = order_size_table.get("楦头", order_size_table["客人码"])
-            elif _is_size_accessory(production_instruction_item, material):
-                size_values = order_size_table.get("大底", order_size_table["客人码"])
             else:
                 size_values = order_size_table["客人码"]
             if "烫底" in material.material_name:
@@ -2633,18 +2660,8 @@ def download_purchase_order_zip():
         color,
     ) in purchase_divide_orders:
         pdo_rid = purchase_divide_order.purchase_divide_order_rid
-        # 按每项材料自身类别路由：烫底/大底/中底/楦头等尺码材料走尺码表分支，
-        # 其余（辅料/面料等）走普通分支。这样同一分采购订单即使混有烫底和其他
-        # 材料，也能分别生成正确的 Excel，而不会因整单类型而丢失非烫底材料。
-        # 面料(S)按 category 决定：category==1 时也走尺码表分支（用客人码）。烫底不变。
-        # 辅料(A)按 category 决定：category==1 时与烫底/大底一样走尺码表分支（用大底码）。
-        _mat_name = material.material_name or ""
-        _is_size_material = (
-            any(k in _mat_name for k in ("大底", "中底", "楦头", "烫底"))
-            or _is_size_fabric(production_instruction_item, material)
-            or _is_size_accessory(production_instruction_item, material)
-        )
-        if not _is_size_material:
+        # 按每项材料自身类别路由，规则同 _is_size_material
+        if not _is_size_material(production_instruction_item, material):
             if pdo_rid not in purchase_divide_order_dict:
                 purchase_divide_order_dict[pdo_rid] = {
                     "供应商": supplier.supplier_name,
@@ -2737,14 +2754,20 @@ def download_purchase_order_zip():
                     customer_size_map[size_name] = i
             if "客人码" not in order_size_table or not order_size_table["客人码"]:
                 order_size_table["客人码"] = list(customer_size_map.keys())
-            if "大底" in material.material_name or "烫底" in material.material_name:
+            if "烫底" in material.material_name:
+                size_values = order_size_table.get("大底", order_size_table["客人码"])
+            elif _is_accessory_item(production_instruction_item, material):
+                size_values = (
+                    order_size_table.get("大底", order_size_table["客人码"])
+                    if _is_size_accessory(production_instruction_item, material)
+                    else order_size_table["客人码"]
+                )
+            elif "大底" in material.material_name:
                 size_values = order_size_table.get("大底", order_size_table["客人码"])
             elif "中底" in material.material_name:
                 size_values = order_size_table.get("中底", order_size_table["客人码"])
             elif "楦头" in material.material_name:
                 size_values = order_size_table.get("楦头", order_size_table["客人码"])
-            elif _is_size_accessory(production_instruction_item, material):
-                size_values = order_size_table.get("大底", order_size_table["客人码"])
             else:
                 size_values = order_size_table["客人码"]
             if "烫底" in material.material_name:
