@@ -421,6 +421,8 @@ class Order(db.Model):
     amount_list_upload_status = db.Column(db.String(1), nullable=True)
     batch_info_type_id = db.Column(db.Integer, nullable=False)
     supervisor_id = db.Column(db.Integer)
+    # 文员转交经理前的审批人，用于转交后仍能在“我审批的订单”中看到
+    forwarded_by_id = db.Column(db.Integer, nullable=True)
     is_outbound_allowed = db.Column(db.SmallInteger, nullable=False, default=0)
     packaging_status = db.Column(db.String(1), nullable=False, default=0)
     last_status = db.Column(db.String(1), nullable=False, default=0)

@@ -567,6 +567,7 @@ def order_forward_to_manager():
     if price_missing:
         return jsonify({"error": "订单存在未填写的鞋型价格，无法转交经理"}), 400
 
+    order_entity.forwarded_by_id = staff_id
     order_entity.supervisor_id = target_manager_id
     db.session.commit()
     return jsonify({"msg": "已转交经理审核"}), 200
