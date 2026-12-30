@@ -1152,7 +1152,16 @@ def get_display_orders_manager():
     else:
         return jsonify({"message": "invalid user role"}), 401
 
-    q = base_q.filter(owner_col == current_staff_id)
+    if current_user_role == BUSINESS_CLERK_ROLE and filter_status == "0":
+        # 文员转交经理后 supervisor_id 变为经理，仍需保留在文员的审批列表中
+        q = base_q.filter(
+            or_(
+                Order.supervisor_id == current_staff_id,
+                Order.forwarded_by_id == current_staff_id,
+            )
+        )
+    else:
+        q = base_q.filter(owner_col == current_staff_id)
     q = q.filter(Order.order_type != "F")
 
     # --- 订单状态维度（进行中 <16 / 历史 >=16） ---
